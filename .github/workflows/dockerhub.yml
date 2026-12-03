@@ -2,6 +2,15 @@ name: Publish to Docker Hub
 
 on:
   workflow_dispatch:
+    inputs:
+      dockerhub_username:
+        description: Docker Hub account ID
+        required: true
+        default: leellama
+        type: string
+
+env:
+  DOCKERHUB_USERNAME: ${{ inputs.dockerhub_username }}
 
 permissions:
   contents: read
@@ -18,16 +27,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check publishing configuration
         env:
-          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           set -euo pipefail
           invalid=0
-          if [[ -z "$DOCKERHUB_USERNAME" ]]; then
-            echo '::error title=Missing GitHub Actions variable::DOCKERHUB_USERNAME is empty. Set it as a repository variable, not a secret or an environment-only variable.'
-            invalid=1
-          elif [[ ! "$DOCKERHUB_USERNAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
-            echo '::error title=Invalid Docker Hub username::DOCKERHUB_USERNAME must be the account ID in lowercase, without email address, registry URL, repository name, or spaces.'
+          if [[ ! "$DOCKERHUB_USERNAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+            echo '::error title=Invalid Docker Hub username::Enter the lowercase Docker Hub account ID in the workflow input.'
             invalid=1
           fi
           if [[ -z "$DOCKERHUB_TOKEN" ]]; then
@@ -41,7 +46,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
+          username: ${{ env.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
@@ -49,5 +54,14 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ${{ vars.DOCKERHUB_USERNAME }}/sd-wan-survey:latest
-            ${{ vars.DOCKERHUB_USERNAME }}/sd-wan-survey:${{ github.sha }}
+            ${{ env.DOCKERHUB_USERNAME }}/sd-wan-survey:latest
+            ${{ env.DOCKERHUB_USERNAME }}/sd-wan-survey:${{ github.sha }}
+      - name: Verify published image tags and platforms
+        run: |
+          set -euo pipefail
+          image="docker.io/$DOCKERHUB_USERNAME/sd-wan-survey"
+          latest="$(docker buildx imagetools inspect --raw "$image:latest")"
+          pinned="$(docker buildx imagetools inspect --raw "$image:$GITHUB_SHA")"
+          [[ "$latest" == "$pinned" ]]
+          jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'             <<< "$latest" > /dev/null
+          echo "::notice title=Docker Hub image verified::$image:latest and $image:$GITHUB_SHA (linux/amd64, linux/arm64)"

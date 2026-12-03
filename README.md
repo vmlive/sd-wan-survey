@@ -4,7 +4,7 @@
 
 ## 用 Docker Hub 更新现有部署
 
-发布者在 Docker Hub 创建 `sd-wan-survey` 仓库。在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 添加变量 `DOCKERHUB_USERNAME` 和秘密 `DOCKERHUB_TOKEN`。令牌需要目标仓库的读、写权限。然后在 **Actions → Publish to Docker Hub** 从 `main` 手动运行发布。流程把 amd64 和 arm64 镜像发布到 Docker Hub，可以拉取 `:latest` 或完整提交 SHA 标签。应用镜像包含运行应用所需的 Python 代码。需要保留源码可见性时，Docker Hub 仓库也应设为私有。
+发布者在 Docker Hub 创建 `sd-wan-survey` 仓库。在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 添加秘密 `DOCKERHUB_TOKEN`。令牌需要目标仓库的读、写权限。然后在 **Actions → Publish to Docker Hub** 从 `main` 手动运行发布，输入 Docker Hub 用户名（默认 `leellama`）。流程把 amd64 和 arm64 镜像发布到 Docker Hub，可以拉取 `:latest` 或完整提交 SHA 标签。应用镜像包含运行应用所需的 Python 代码。需要保留源码可见性时，Docker Hub 仓库也应设为私有。
 
 在应用服务器保留现有 Nginx 和 `.sdwan/` 配置，将 `deploy/dockerhub.sh` 复制到原 Nginx Compose 项目目录。私有 Docker Hub 镜像先在服务器登录一次，公开镜像可跳过登录。
 
