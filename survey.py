@@ -1,12 +1,13 @@
 from decimal import Decimal, ROUND_CEILING
 
-# Per concurrent user or stream, in Mbps. These are planning assumptions.
+# Base traffic per active endpoint, in Mbps. These are planning assumptions.
 CASES = {
     "commerce": ("跨境电商", "店铺运营、商品上架、订单处理", "shop", "0.8"),
     "live": ("海外直播", "直播带货、视频内容推流", "video", "8"),
     "office": ("跨境办公", "远程协作、会议、分支互联", "office", "1.5"),
     "cloud": ("海外系统访问", "访问海外 SaaS、ERP 或云服务器", "cloud", "1"),
     "media": ("社媒营销", "海外社媒运营、内容发布与素材上传", "chat", "1.5"),
+    "messaging": ("WhatsApp Business", "企业账号日常运营、客服与客户沟通", "chat", "0.5"),
     "branch": ("海外分支互联", "总部、海外办公室或仓库组网", "globe", "1.5"),
     "payments": ("支付与收款后台", "跨境收款、对账与财务协作", "office", "0.8"),
     "other": ("其他场景", "按实际业务描述网络用途", "more", "1.5"),
@@ -61,6 +62,10 @@ SYMPTOMS = {"latency": "时延或抖动", "interruption": "卡顿或中断", "ac
 LIVE_RATES = {"hd": 10, "fhd": 15, "uhd": 30, "unknown": 15}
 
 
+def selected_cases(form):
+    return form.get("scenarios") or [form["case"], *form.get("additional", [])]
+
+
 def validate_survey(data):
     def choice(name, options, default=None):
         value = data.get(name, default)
@@ -91,8 +96,13 @@ def validate_survey(data):
             raise ValueError(f"请检查「{label}」，可填 {minimum}–{maximum} 的整数。")
         return value
 
-    case = choice("case", CASES)
-    additional = [item for item in choices("additional", CASES) if item != case]
+    scenarios = choices("scenarios", CASES)
+    legacy = not scenarios and "case" in data
+    if legacy:
+        primary = choice("case", CASES)
+        scenarios = [primary, *(item for item in choices("additional", CASES) if item != primary)]
+    if not scenarios:
+        raise ValueError("请至少选择一个应用场景。")
     markets = [data.get(name, "") for name in ("market", "market_2", "market_3")]
     markets = list(dict.fromkeys(item for item in markets if item))
     destinations = choices("destinations", REGIONS)
@@ -118,7 +128,7 @@ def validate_survey(data):
     if values["sensitive"] == "yes" and not values["data_types"]:
         raise ValueError("请勾选涉及的数据类型，可选择「类型待确认」。")
 
-    live_required = "live" in (case, *additional)
+    live_required = "live" in scenarios
     streams = number("streams", 10000, "单站并发推流路数", minimum=int(live_required),
                      default=None if live_required else 0)
     values["video_quality"] = choice("video_quality", ANSWERS["video_quality"], "unknown") if streams else ""
@@ -145,29 +155,41 @@ def validate_survey(data):
         raise ValueError("填写上传时限时，请同时填写对应的上传数据量。")
     if values["layout"] == "multi" and (not explicit_destinations or len(destinations) < 2):
         raise ValueError("多地同时落地时，请明确勾选至少两个落地地区。")
-    concurrent = number("concurrent", 10000, "单站其他峰值并发人数")
-    if not any((concurrent, streams, values["meetings"], values["observed"], values["transfer_gb"])):
-        raise ValueError("请至少提供一项带宽测算依据。")
+    if legacy:
+        counts = {"concurrent": number("concurrent", 10000, "单站其他峰值并发人数")}
+        if not any((counts["concurrent"], streams, values["meetings"],
+                    values["observed"], values["transfer_gb"])):
+            raise ValueError("请至少提供一项带宽测算依据。")
+    else:
+        peak = number("peak_terminals", 10000, "单站峰值在线终端数", 1)
+        total = number("terminal_count", 10000, "单站预计接入终端总数", 1, default=0)
+        if total and total < peak:
+            raise ValueError("预计接入终端总数不能少于峰值在线终端数。")
+        if values["meetings"] > peak:
+            raise ValueError("并发会议终端数不能超过单站峰值在线终端数。")
+        counts = {"peak_terminals": peak, "terminal_count": total}
     return dict(
-        case=case, additional=additional, market=markets[0] if markets else "", markets=markets,
+        scenarios=scenarios, market=markets[0] if markets else "", markets=markets,
         explicit_destinations=explicit_destinations, destinations=destinations,
         company=text_field("company", 80, "客户企业名称"),
         origin=text_field("origin", 80, "客户接入城市", True),
-        notes=text_field("notes", 500, "补充说明", "other" in (case, *additional)),
-        sites=number("sites", 1000, "接入点数量", 1), concurrent=concurrent,
+        notes=text_field("notes", 500, "补充说明", "other" in scenarios),
+        sites=number("sites", 1000, "接入点数量", 1),
         baseline=number("baseline", 10000, "单站最低带宽", default=0),
         ip=ip, ip_count=number("ip_count", 1000, "住宅 IP 数量", 1) if ip == "native" else 0,
+        **counts,
         **values,
     )
 
 
 def estimate(form, rates):
-    cases = [form["case"], *form["additional"]]
-    # The typical-use count excludes live streams and meeting endpoints to avoid double counting.
-    base = max(Decimal(CASES[key][3]) for key in cases if key != "live") if any(
-        key != "live" for key in cases
-    ) else Decimal("1.5")
-    base *= form["concurrent"]
+    cases = selected_cases(form)
+    # Devices may use several ordinary applications simultaneously. Count each once
+    # at the largest ordinary scenario's allowance, with extra reserves for heavy traffic.
+    terminal_rate = max((Decimal(CASES[key][3]) for key in cases if key != "live"),
+                        default=Decimal("1.5"))
+    terminal_count = form["peak_terminals"] if "peak_terminals" in form else form["concurrent"]
+    base = terminal_rate * terminal_count
     live = form["streams"] * LIVE_RATES.get(form["video_quality"], 0)
     meeting = form["meetings"] * 3
     transfer = (Decimal(form["transfer_gb"]) * 8000 / (60 * form["upload_window"])
@@ -271,4 +293,5 @@ def estimate(form, rates):
         required=None if compliance else required,
         workload=None if compliance else str(workload.quantize(Decimal("0.01"))),
         ip=ip_label, options=options, compliance=compliance, followups=followups,
+        terminal_rate=str(terminal_rate),
     )

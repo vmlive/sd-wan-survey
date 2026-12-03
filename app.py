@@ -16,7 +16,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from survey import (
     ANSWERS, CASES, DATA_TYPES, MARKETS, PRICE_BANDS,
-    REGIONS, SYMPTOMS, estimate, validate_survey,
+    REGIONS, SYMPTOMS, estimate, selected_cases, validate_survey,
 )
 
 
@@ -97,6 +97,7 @@ def create_app(config=None):
             "csrf": session["csrf"], "cases": CASES, "regions": REGIONS, "markets": MARKETS,
             "answers": ANSWERS, "data_types": DATA_TYPES, "symptoms": SYMPTOMS,
             "price_bands": PRICE_BANDS,
+            "scenario_titles": lambda form: "、".join(CASES[key][0] for key in selected_cases(form)),
             "money": lambda cents: f"{Decimal(cents) / 100:,.2f}",
         }
 

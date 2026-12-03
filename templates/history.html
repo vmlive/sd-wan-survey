@@ -6,7 +6,7 @@
 <div class="table-scroll"><table><thead><tr><th>客户 / 场景</th><th>落地首选</th><th>单站带宽</th><th>参考月费</th><th>创建时间（北京时间）</th><th>操作</th></tr></thead>
 <tbody>{% for row, form, result in records %}
 {% set option = result.options[0] if result.options else none %}
-<tr><td><strong>{{ form.company or '未填写客户名称' }}</strong><small>{{ cases[form.case][0] }}</small></td><td>{{ option.name if option and option.total is not none else ('待合规复核' if result.compliance else '待确认') }}</td><td>{{ (result.bandwidth|string + ' Mbps') if result.bandwidth else '待复核' }}</td><td>{% if option and option.total is not none %}¥{{ money(option.total) }}{% if option.sample %}<small>演示资费</small>{% endif %}{% else %}{{ '待复核' if result.compliance else '待询价' }}{% endif %}</td><td data-utc="{{ row.created }}">{{ row.created }} UTC</td><td><a href="{{ url_for('quote', quote_id=row.id) }}">查看方案</a></td></tr>
+<tr><td><strong>{{ form.company or '未填写客户名称' }}</strong><small>{{ scenario_titles(form) }}</small></td><td>{{ option.name if option and option.total is not none else ('待合规复核' if result.compliance else '待确认') }}</td><td>{{ (result.bandwidth|string + ' Mbps') if result.bandwidth else '待复核' }}</td><td>{% if option and option.total is not none %}¥{{ money(option.total) }}{% if option.sample %}<small>演示资费</small>{% endif %}{% else %}{{ '待复核' if result.compliance else '待询价' }}{% endif %}</td><td data-utc="{{ row.created }}">{{ row.created }} UTC</td><td><a href="{{ url_for('quote', quote_id=row.id) }}">查看方案</a></td></tr>
 {% endfor %}</tbody></table></div>
 {% else %}
 <div class="empty"><span class="info-icon lavender">{{ icon('history',23) }}</span><h2>暂无报价记录</h2><p>完成一次需求评估后，方案和报价会自动保存。</p><a href="{{ url_for('home') }}" class="button secondary">填写需求问卷</a></div>

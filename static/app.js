@@ -18,13 +18,16 @@ function setupSurvey(form) {
   const submit = document.querySelector("#submit-survey");
   const message = form.querySelector(".survey-error");
   const notes = document.querySelector("#other-notes");
-  const count = document.querySelector("#ip-count");
+  const scenarios = [...form.querySelectorAll('[name="scenarios"]')];
   const lastStep = panels.length - 1;
   const nextLabels = ["网络需求", "出口 IP", "合规初筛"];
   const key = "sd-wan-survey-login-draft";
   let step = 0;
 
   function hydrate(values) {
+    if (!values.scenarios && values.case) {
+      values = { ...values, scenarios: [...values.case, ...(values.additional ?? [])] };
+    }
     for (const input of form.elements) {
       if (!input.name || !Object.hasOwn(values, input.name) || input.name === "csrf") continue;
       if (input.type === "checkbox" || input.type === "radio") {
@@ -67,13 +70,7 @@ function setupSurvey(form) {
   }
 
   function updateFields() {
-    const primary = form.elements.case.value;
-    const extra = [...form.querySelectorAll('[name="additional"]')];
-    for (const input of extra) {
-      input.disabled = input.value === primary;
-      if (input.disabled) input.checked = false;
-    }
-    const cases = [primary, ...extra.filter(input => input.checked).map(input => input.value)];
+    const cases = scenarios.filter(input => input.checked).map(input => input.value);
     const other = cases.includes("other");
     form.elements.notes.required = other;
     notes.querySelector("span").textContent = other ? "补充说明（必填）" : "补充说明（选填）";
@@ -101,6 +98,9 @@ function setupSurvey(form) {
 
   function valid(index) {
     const panel = panels[index];
+    if (index === 0 && !scenarios.some(input => input.checked)) {
+      return showError("请至少选择一个应用场景。", scenarios[0]);
+    }
     for (const input of panel.querySelectorAll("input,textarea,select")) {
       if (input.disabled) continue;
       if (!input.checkValidity() || (input.required && !input.value.trim())) {
@@ -118,10 +118,14 @@ function setupSurvey(form) {
       if (form.elements.layout.value === "multi" && selected.length < 2) {
         return showError("多地同时落地时，请勾选至少两个地区。", form.querySelector('[name="destinations"]'));
       }
-      const inputs = ["concurrent", "streams", "meetings", "observed", "transfer_gb"];
-      if (!inputs.some(name => Number(form.elements[name].value) > 0)) {
+      const peak = Number(form.elements.peak_terminals.value);
+      const total = Number(form.elements.terminal_count.value);
+      if (total && total < peak) {
+        return showError("预计接入终端总数不能少于峰值在线终端数。", form.elements.terminal_count);
+      }
+      if (Number(form.elements.meetings.value) > peak) {
         document.querySelector("#traffic-details").open = true;
-        return showError("请至少填写一项并发、实测带宽或上传量。", form.elements.concurrent);
+        return showError("并发会议终端数不能超过单站峰值在线终端数。", form.elements.meetings);
       }
     }
     if (index === 3 && form.elements.sensitive.value === "yes" && !form.querySelector('[name="data_types"]:checked')) {
@@ -144,10 +148,10 @@ function setupSurvey(form) {
   form.addEventListener("change", updateFields);
   document.querySelector("#fill-example").addEventListener("click", () => {
     form.reset();
-    hydrate({ case: ["commerce"], company: ["示例跨境商贸"], origin: ["深圳市"],
-      sites: ["1"], market: ["southeast-asia"], concurrent: ["12"], baseline: ["10"], destinations: ["hk", "sg"],
+    hydrate({ scenarios: ["commerce", "media", "messaging"], company: ["示例跨境商贸"], origin: ["深圳市"],
+      sites: ["1"], market: ["southeast-asia"], peak_terminals: ["12"], terminal_count: ["20"], baseline: ["10"], destinations: ["hk", "sg"],
       ip: ["native"], ip_count: ["1"], ip_evidence: ["customer"], fixed: ["yes"], dedicated: ["yes"],
-      platforms: ["海外店铺后台"], sensitive: ["no"], localization: ["none"] });
+      platforms: ["Amazon 店铺后台、海外社媒、WhatsApp Business"], sensitive: ["no"], localization: ["none"] });
     updateFields();
     step = 0;
     render(true);
@@ -186,11 +190,14 @@ function setupSurvey(form) {
     try {
       const draft = sessionStorage.getItem(key);
       sessionStorage.removeItem(key);
-      if (draft) { hydrate(JSON.parse(draft)); step = lastStep; }
+      if (draft) {
+        const values = JSON.parse(draft);
+        hydrate(values);
+        step = values.peak_terminals ? lastStep : 1;
+      }
     } catch {}
   }
   updateFields();
-  if (form.querySelector('[name="additional"]:checked')) document.querySelector("#additional-cases").open = true;
   render();
 }
 

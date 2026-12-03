@@ -37,24 +37,18 @@
     <form method="post" action="{{ url_for('create_quote') }}" id="survey-form" data-signed-in="{{ 'true' if g.user else 'false' }}">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <section class="form-panel" data-step="0">
-        <div class="panel-title"><div><h2>选择主要应用场景</h2><p>了解客户接入跨境网络的主要用途。</p></div><span class="step-count">第 1 / 4 步</span></div>
+        <div class="panel-title"><div><h2>选择应用场景</h2><p>可多选，请勾选客户实际使用的全部业务。</p></div><span class="step-count">第 1 / 4 步</span></div>
         <fieldset class="scenario-grid">
-          <legend class="visually-hidden">主要应用场景</legend>
+          <legend class="visually-hidden">应用场景（可多选）</legend>
           {% for key, item in cases.items() %}
           <label class="scenario">
-            <input type="radio" name="case" value="{{ key }}" {% if loop.first %}checked{% endif %} required>
-            <span class="scenario-icon">{{ icon(item[2], 21) }}</span><span class="scenario-copy"><strong>{{ item[0] }}</strong><small>{{ item[1] }}</small></span><span class="choice-mark"></span>
+            <input type="checkbox" name="scenarios" value="{{ key }}">
+            <span class="scenario-icon">{{ icon(item[2], 21) }}</span><span class="scenario-copy"><strong>{{ item[0] }}</strong><small>{{ item[1] }}</small></span><span class="choice-mark">{{ icon("check", 12) }}</span>
           </label>
           {% endfor %}
         </fieldset>
         <label class="field company-field"><span>客户企业名称 <small>选填</small></span><input type="text" name="company" maxlength="80" placeholder="请输入客户企业名称"></label>
-        <label class="field"><span>业务平台、系统或访问目标 <small>选填</small></span><input name="platforms" maxlength="180" placeholder="例如海外 ERP、店铺后台、企业视频会议"></label>
-        <details class="question-group" id="additional-cases">
-          <summary>兼有其他应用场景 <small>可多选</small></summary>
-          <div class="check-grid">
-            {% for key, item in cases.items() %}<label class="region"><input type="checkbox" name="additional" value="{{ key }}">{{ item[0] }}</label>{% endfor %}
-          </div>
-        </details>
+        <label class="field"><span>业务平台、系统或访问目标 <small>选填</small></span><input name="platforms" maxlength="180" placeholder="例如 Amazon、TikTok Shop、WhatsApp Business 或海外 ERP"></label>
         <details class="question-group" id="site-brief">
           <summary>现状与交付预期 <small>选填</small></summary>
           <label class="field"><span>现用线路与出口</span><input name="current_network" maxlength="160" placeholder="例如现有运营商、线路带宽、出口地区"></label>
@@ -71,9 +65,11 @@
         <div class="field-grid">
           <label class="field"><span>客户接入城市</span><input name="origin" required maxlength="80" placeholder="例如深圳市"></label>
           <label class="field"><span>国内接入点数量</span><input type="number" name="sites" min="1" max="1000" inputmode="numeric" value="1" required></label>
-          <label class="field"><span>单站其他峰值并发人数</span><input type="number" name="concurrent" min="0" max="10000" inputmode="numeric" placeholder="不含直播及会议终端，无则填 0" required></label>
+          <label class="field"><span>单站峰值在线终端数 <small>台</small></span><input type="number" name="peak_terminals" min="1" max="10000" inputmode="numeric" placeholder="例如高峰有 20 台设备同时使用" aria-describedby="terminal-help" required></label>
+          {{ number_field('terminal_count', '单站预计接入终端总数（选填）', 10000, 1, '例如一共接入 35 台') }}
           <label class="field"><span>客户指定的单站最低带宽 <small>Mbps</small></span><input type="number" name="baseline" min="0" max="10000" inputmode="numeric" placeholder="未指定可留空"></label>
         </div>
+        <p class="field-help" id="terminal-help">只统计使用跨境线路的设备。电脑、手机和直播设备都计入，同一台设备同时做电商和社媒也只算一台。</p>
         <details class="question-group" id="traffic-details">
           <summary>直播、会议、文件上传和实测带宽</summary>
           <div class="field-grid">
