@@ -146,6 +146,9 @@ function setupSurvey(form) {
   });
   back.addEventListener("click", () => { step--; render(true); });
   form.addEventListener("change", updateFields);
+  form.addEventListener("input", () => {
+    if (message.classList.contains("danger")) message.hidden = true;
+  });
   document.querySelector("#fill-example").addEventListener("click", () => {
     form.reset();
     hydrate({ scenarios: ["commerce", "media", "messaging"], company: ["示例跨境商贸"], origin: ["深圳市"],
