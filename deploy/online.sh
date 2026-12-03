@@ -104,7 +104,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 
 prepare_images() {
-  local revision archive asset url
+  local revision archive asset tag url
   revision=$(git -C "$source_dir" rev-parse HEAD) || fail "请从 GitHub 克隆最新版代码。"
   image="sdwan-survey-offline:$revision"
   if docker image inspect "$image" sdwan-certbot:bundle >/dev/null 2>&1; then return; fi
@@ -115,11 +115,18 @@ prepare_images() {
       aarch64|arm64) asset=sdwan-images-linux-arm64.tar.gz ;;
       *) fail "当前架构暂无预构建镜像，可显式设置 SDWAN_BUILD_LOCAL=1 使用本机构建。" ;;
     esac
-    url="https://github.com/vmlive/sd-wan-survey/releases/download/images-$revision"
+    tag="images-$revision"
     printf '从 GitHub 下载预构建镜像：%s\n' "$asset"
-    curl -fLSs --retry 2 --connect-timeout 15 -o "$scratch/$asset.sha256" "$url/$asset.sha256" ||
-      fail "预构建镜像下载失败。请确认该提交的 GitHub Release 已发布，或用 SDWAN_IMAGE_ARCHIVE 指定本地镜像包。"
-    curl -fLSs --retry 2 --connect-timeout 15 -o "$scratch/$asset" "$url/$asset"
+    if command -v gh >/dev/null && gh auth status --hostname github.com >/dev/null 2>&1; then
+      gh release download "$tag" --repo vmlive/sd-wan-survey --dir "$scratch" \
+        --pattern "$asset" --pattern "$asset.sha256" ||
+        fail "镜像下载失败。请检查 GitHub CLI 账号是否有仓库读取权限，以及本次镜像是否已发布。"
+    else
+      url="https://github.com/vmlive/sd-wan-survey/releases/download/$tag"
+      curl -fLSs --retry 2 --connect-timeout 15 -o "$scratch/$asset.sha256" "$url/$asset.sha256" ||
+        fail "无法匿名下载镜像。私有仓库请先用 gh auth login 登录，或用 SDWAN_IMAGE_ARCHIVE 指定本地镜像包。"
+      curl -fLSs --retry 2 --connect-timeout 15 -o "$scratch/$asset" "$url/$asset"
+    fi
     (cd "$scratch" && sha256sum -c "$asset.sha256")
     archive="$scratch/$asset"
   fi

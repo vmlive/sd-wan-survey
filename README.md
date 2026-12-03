@@ -12,6 +12,15 @@ bash sd-wan-survey/deploy/online.sh install survey.example.com admin@example.com
 bash sd-wan-survey/deploy/online.sh admin
 ```
 
+私有仓库需要在服务器上安装 GitHub CLI，并为当前部署用户登录一次。按提示在浏览器授权有仓库读取权限的 GitHub 账号：
+
+```bash
+gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git --hostname github.com
+```
+
+完成后可使用同一登录会话拉取代码及下载私有 Releases，无需在部署命令中传入令牌。
+
 脚本优先从 GitHub Releases 下载并校验与当前提交匹配的预构建镜像包（支持 amd64、arm64，包含 Certbot）。服务器可通过 GitHub 获取镜像包，无需在本地构建。如需离线安装，先下载同一提交、同一架构的镜像包，再以 `SDWAN_IMAGE_ARCHIVE=/路径/镜像包.tar.gz bash ... install ...` 安装。可通过 `SDWAN_BUILD_LOCAL=1` 显式使用本机构建。
 
 脚本读取运行中的 Nginx 所属项目，生成独立的 Compose 配置启动 `survey`，使用项目默认网络，并为新域名创建站点、申请 Let's Encrypt 证书和验证 HTTPS。默认容器名为 `nginx`，其他名称可通过 `SDWAN_NGINX_CONTAINER` 指定。曾手动向原 Compose 添加 `survey` 或为该域名写过 Nginx 配置时，请沿用原部署方式，避免重复服务或域名。使用此脚本管理应用的 Compose 配置时，在更新 Nginx 项目时避免用 `--remove-orphans` 删除部署脚本启动的服务。
