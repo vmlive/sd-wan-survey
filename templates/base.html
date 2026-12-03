@@ -1,0 +1,57 @@
+{% from 'icons.html' import icon %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>{% block title %}跨境 SD-WAN · 需求评估工作台{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="{{ url_for('home') }}">
+      <span class="brand-mark">{{ icon('globe', 24) }}</span>
+      <span><strong>跨境 SD-WAN</strong><small>售前方案工作台</small></span>
+    </a>
+    <nav aria-label="工作台导航">
+      <p class="nav-caption">业务工作台</p>
+      <a href="{{ url_for('home') }}" {% if page == 'survey' %}aria-current="page"{% endif %}>{{ icon('form') }} 需求评估 <span class="nav-end">{{ icon('chevron', 15) }}</span></a>
+      <a href="{{ url_for('history') }}" {% if page == 'history' %}aria-current="page"{% endif %}>{{ icon('history') }} 报价记录 <span class="nav-end">{{ icon('chevron', 15) }}</span></a>
+      {% if g.user and g.user.admin %}
+      <a href="{{ url_for('admin') }}" {% if page == 'admin' %}aria-current="page"{% endif %}>{{ icon('settings') }} 资费管理 <span class="nav-end">{{ icon('chevron', 15) }}</span></a>
+      {% endif %}
+      <p class="nav-caption nav-secondary">帮助与支持</p>
+      <a href="{{ url_for('guide') }}" {% if page == 'guide' %}aria-current="page"{% endif %}>{{ icon('book') }} 业务明白纸 <span class="nav-end">{{ icon('chevron', 15) }}</span></a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a class="side-help" href="{{ url_for('guide') }}"><span class="help-icon">{{ icon('help', 19) }}</span><span><strong>需要帮助？</strong><small>查看业务与报价说明</small></span>{{ icon('chevron', 14) }}</a>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <button class="menu-toggle icon-button" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar" type="button">{{ icon('menu') }}</button>
+      <div class="breadcrumb"><span>工作台</span>{{ icon('chevron', 14) }}<strong>{% if page == 'admin' %}资费管理{% elif page == 'history' %}报价记录{% elif page == 'guide' %}业务明白纸{% elif mode %}账户{% else %}需求评估{% endif %}</strong></div>
+      <div class="account">
+      {% if g.user %}
+        <span class="avatar">{{ g.user.name[0] }}</span><span class="account-name">{{ g.user.name }}</span>
+        <form action="{{ url_for('logout') }}" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="text-button" type="submit">退出</button></form>
+      {% elif not mode %}
+        <a class="text-button" href="{{ url_for('auth', mode='register') }}">注册</a>
+        <a class="login-button" href="{{ url_for('auth', mode='login') }}">{{ icon('user', 17) }} 登录</a>
+      {% else %}
+        <a class="text-button" href="{{ url_for('home') }}">返回工作台</a>
+      {% endif %}
+      </div>
+    </header>
+    <main class="content">
+      {% for message in get_flashed_messages() %}<div role="status" class="notice success">{{ message }}</div>{% endfor %}
+      {% block content %}{% endblock %}
+      <footer>跨境 SD-WAN 售前工作台 <span>·</span> 方案与价格以运营商确认为准</footer>
+    </main>
+  </div>
+</div>
+</body>
+</html>

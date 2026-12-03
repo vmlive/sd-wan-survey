@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}{{ '注册' if mode == 'register' else '登录' }} · 跨境 SD-WAN{% endblock %}
+{% block content %}
+<section class="auth-wrap">
+  <div class="card auth-card">
+    <span class="brand-mark">{{ icon('globe',24) }}</span>
+    <h1>{{ '注册客户经理账号' if mode == 'register' else '登录售前工作台' }}</h1>
+    <p>{{ '注册后即可生成报价并查看历史记录。' if mode == 'register' else '使用你的工作邮箱登录，继续评估或查阅报价。' }}</p>
+    {% if error %}<div class="notice danger" role="alert">{{ error }}</div>{% endif %}
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if mode == 'register' %}<label class="field"><span>姓名</span><input name="name" autocomplete="name" value="{{ name }}" minlength="2" maxlength="40" required></label>{% endif %}
+      <label class="field"><span>邮箱</span><input type="email" name="email" autocomplete="username" value="{{ email }}" maxlength="254" required></label>
+      <label class="field"><span>密码{% if mode == 'register' %} <small>至少 10 个字符</small>{% endif %}</span><input type="password" name="password" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" minlength="10" maxlength="128" required></label>
+      <button class="button primary full" type="submit">{{ '注册并登录' if mode == 'register' else '登录' }} {{ icon('arrow',18) }}</button>
+    </form>
+    <p class="auth-switch">{% if mode == 'register' %}已有账号？ <a href="{{ url_for('auth', mode='login', next=request.args.get('next')) }}">立即登录</a>{% else %}还没有账号？ <a href="{{ url_for('auth', mode='register', next=request.args.get('next')) }}">注册客户经理账号</a>{% endif %}</p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-heading"><div><h1>资费管理</h1><p>维护各落地地区的线路与住宅 IP 月度单价，金额单位为人民币。</p></div></div>
+<div class="admin-layout">
+<section class="card admin-editor">
+  <h2>录入或更新资费</h2>
+  {% if error %}<div class="notice danger" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" id="tariff-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="field"><span>国家 / 地区</span><select name="region" required>
+      <option value="">请选择落地地区</option>
+      {% for key, label in regions.items() %}{% set rate = tariffs.get(key) %}
+      <option value="{{ key }}" {% if request.form.get('region') == key %}selected{% endif %}
+        data-bandwidth="{{ money(rate.bandwidth)|replace(',', '') if rate else '' }}"
+        data-native="{{ money(rate.native_ip)|replace(',', '') if rate and rate.native_ip is not none else '' }}"
+        data-active="{{ rate.active if rate else 1 }}"
+        data-ai="{{ 1 if rate and rate.ai else 0 }}"
+        data-mode="{{ 'bands' if not rate or rate.bands else 'flat' }}"
+        {% for lo, hi in price_bands %}data-band-{{ lo }}="{{ money(rate.bands[lo])|replace(',', '') if rate and lo in rate.bands else '' }}" {% endfor %}>{{ label }}</option>
+      {% endfor %}
+    </select></label>
+    <label class="field"><span>线路计费方式</span><select name="rate_mode">
+      <option value="bands" {% if request.form.get('rate_mode') == 'bands' %}selected{% endif %}>按带宽区间计费</option>
+      <option value="flat" {% if request.form.get('rate_mode') == 'flat' %}selected{% endif %}>统一单价</option>
+    </select></label>
+    <div id="tariff-bands">
+      {% for lo, hi in price_bands %}<label class="field"><span>{{ lo }}–{{ hi }} Mbps <small>元 / Mbps / 月</small></span><input name="band_{{ lo }}" data-band="{{ lo }}" inputmode="decimal" maxlength="10" value="{{ request.form.get('band_' ~ lo, '') }}"></label>{% endfor %}
+    </div>
+    <label class="field" id="tariff-flat" hidden><span>线路单价 <small>元 / Mbps / 月</small></span><input name="bandwidth" inputmode="decimal" maxlength="10" value="{{ request.form.get('bandwidth', '') }}"></label>
+    <p class="field-help">请填对客单价。100 Mbps 及以上按项目人工询价。</p>
+    <label class="field"><span>原生住宅 IP 单价 <small>元 / 个 / 月</small></span><input name="native_ip" inputmode="decimal" maxlength="10" value="{{ request.form.get('native_ip', '') }}" placeholder="暂无资源或未知价格时留空"></label>
+    <label class="inline-check"><input type="checkbox" name="ai" {% if 'ai' in request.form %}checked{% endif %}> 线路包含 AI 域名优化</label>
+    <label class="inline-check"><input type="checkbox" name="active" {% if not request.form or 'active' in request.form %}checked{% endif %}> 启用此地区资费</label>
+    <button type="submit" class="button primary full">保存资费 {{ icon('check',18) }}</button>
+  </form>
+</section>
+<section class="card admin-list">
+  <h2>已配置地区</h2>
+  {% if tariffs %}
+  <div class="table-scroll"><table><thead><tr><th>地区</th><th>线路</th><th>住宅 IP</th><th>状态</th><th>操作</th></tr></thead><tbody>
+  {% for key, region in regions.items() %}{% set rate = tariffs.get(key) %}{% if rate %}
+  <tr><td><strong>{{ region }}</strong>{% if rate.sample %}<small>演示</small>{% endif %}</td><td>{% if rate.bands %}按带宽区间<small>¥{{ money(rate.bands.values()|min) }}–{{ money(rate.bands.values()|max) }}</small>{% else %}¥{{ money(rate.bandwidth) }}{% endif %}</td><td>{{ '¥' + money(rate.native_ip) if rate.native_ip is not none else '待确认' }}</td><td>{{ '启用' if rate.active else '停用' }}</td><td><button type="button" class="text-button tariff-edit" data-region="{{ key }}">编辑</button></td></tr>
+  {% endif %}{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty"><p>暂无地区资费，请录入运营商提供的单价。</p></div>{% endif %}
+</section>
+</div>
+{% endblock %}

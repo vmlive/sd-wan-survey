@@ -1,0 +1,14 @@
+services:
+  survey:
+    build: .
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      TRUST_PROXY: "1"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - survey-data:/app/instance
+
+volumes:
+  survey-data:

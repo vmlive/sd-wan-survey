@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% macro select_field(name, label, default='', required=false) %}
+<label class="field"><span>{{ label }}</span><select name="{{ name }}"{% if required %} required{% endif %}>
+  {% if not default %}<option value="">请选择</option>{% endif %}
+  {% for key, title in answers[name].items() %}<option value="{{ key }}"{% if key == default %} selected{% endif %}>{{ title }}</option>{% endfor %}
+</select></label>
+{% endmacro %}
+{% macro number_field(name, label, max, min=0, placeholder='') %}
+<label class="field"><span>{{ label }}</span><input type="number" name="{{ name }}" min="{{ min }}" max="{{ max }}" inputmode="numeric" placeholder="{{ placeholder }}"></label>
+{% endmacro %}
+{% macro market_field(name, label) %}
+<label class="field"><span>{{ label }}</span><select name="{{ name }}">
+  <option value="">请选择</option>
+  {% for key, market in markets.items() %}<option value="{{ key }}">{{ market[0] }}</option>{% endfor %}
+</select></label>
+{% endmacro %}
+{% block content %}
+<section class="hero">
+  <canvas id="network-visual" aria-hidden="true"></canvas>
+  <div class="hero-copy">
+    <div class="hero-tag">{{ icon('globe', 15) }} 跨境组网助手</div>
+    <h1>跨境 SD-WAN 需求评估</h1>
+    <p>收集客户需求，推荐落地地区、带宽与出口 IP，快速生成参考报价。</p>
+  </div>
+</section>
+
+<div class="survey-layout">
+  <section class="card survey-card" aria-label="需求评估问卷">
+    <div class="stepper" aria-label="评估步骤">
+      <button class="step current" aria-current="step" type="button" data-step-link="0"><span class="step-number">1</span><span>应用场景</span></button><span class="step-line"></span>
+      <button class="step" type="button" data-step-link="1" disabled><span class="step-number">2</span><span>网络需求</span></button><span class="step-line"></span>
+      <button class="step" type="button" data-step-link="2" disabled><span class="step-number">3</span><span>出口 IP</span></button><span class="step-line"></span>
+      <button class="step" type="button" data-step-link="3" disabled><span class="step-number">4</span><span>合规初筛</span></button>
+    </div>
+    {% if error %}<div class="notice danger" role="alert">{{ error }}</div>{% endif %}
+    {% if submitted %}<div id="submitted-survey" hidden data-values="{{ submitted|tojson|forceescape }}"></div>{% endif %}
+    <form method="post" action="{{ url_for('create_quote') }}" id="survey-form" data-signed-in="{{ 'true' if g.user else 'false' }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <section class="form-panel" data-step="0">
+        <div class="panel-title"><div><h2>选择主要应用场景</h2><p>了解客户接入跨境网络的主要用途。</p></div><span class="step-count">第 1 / 4 步</span></div>
+        <fieldset class="scenario-grid">
+          <legend class="visually-hidden">主要应用场景</legend>
+          {% for key, item in cases.items() %}
+          <label class="scenario">
+            <input type="radio" name="case" value="{{ key }}" {% if loop.first %}checked{% endif %} required>
+            <span class="scenario-icon">{{ icon(item[2], 21) }}</span><span class="scenario-copy"><strong>{{ item[0] }}</strong><small>{{ item[1] }}</small></span><span class="choice-mark"></span>
+          </label>
+          {% endfor %}
+        </fieldset>
+        <label class="field company-field"><span>客户企业名称 <small>选填</small></span><input type="text" name="company" maxlength="80" placeholder="请输入客户企业名称"></label>
+        <label class="field"><span>业务平台、系统或访问目标 <small>选填</small></span><input name="platforms" maxlength="180" placeholder="例如海外 ERP、店铺后台、企业视频会议"></label>
+        <details class="question-group" id="additional-cases">
+          <summary>兼有其他应用场景 <small>可多选</small></summary>
+          <div class="check-grid">
+            {% for key, item in cases.items() %}<label class="region"><input type="checkbox" name="additional" value="{{ key }}">{{ item[0] }}</label>{% endfor %}
+          </div>
+        </details>
+        <details class="question-group" id="site-brief">
+          <summary>现状与交付预期 <small>选填</small></summary>
+          <label class="field"><span>现用线路与出口</span><input name="current_network" maxlength="160" placeholder="例如现有运营商、线路带宽、出口地区"></label>
+          <fieldset class="region-field"><legend>已遇到的问题</legend><div class="check-grid">
+          {% for key, title in symptoms.items() %}<label class="region"><input type="checkbox" name="symptoms" value="{{ key }}">{{ title }}</label>{% endfor %}
+          </div></fieldset>
+          <label class="field"><span>预计开通时间与月预算</span><input name="delivery" maxlength="100" placeholder="例如下月试点，预算 ¥2,000 / 月"></label>
+        </details>
+        <label class="field" id="other-notes"><span>补充说明 <small>选填</small></span><textarea name="notes" maxlength="500" rows="2" placeholder="其他业务用途、关键交付条件或需求差异"></textarea></label>
+      </section>
+
+      <section class="form-panel" data-step="1" hidden>
+        <div class="panel-title"><div><h2>填写网络需求</h2><p>按最繁忙的一个接入点估算峰值用量。</p></div><span class="step-count">第 2 / 4 步</span></div>
+        <div class="field-grid">
+          <label class="field"><span>客户接入城市</span><input name="origin" required maxlength="80" placeholder="例如深圳市"></label>
+          <label class="field"><span>国内接入点数量</span><input type="number" name="sites" min="1" max="1000" inputmode="numeric" value="1" required></label>
+          <label class="field"><span>单站其他峰值并发人数</span><input type="number" name="concurrent" min="0" max="10000" inputmode="numeric" placeholder="不含直播及会议终端，无则填 0" required></label>
+          <label class="field"><span>客户指定的单站最低带宽 <small>Mbps</small></span><input type="number" name="baseline" min="0" max="10000" inputmode="numeric" placeholder="未指定可留空"></label>
+        </div>
+        <details class="question-group" id="traffic-details">
+          <summary>直播、会议、文件上传和实测带宽</summary>
+          <div class="field-grid">
+            {{ number_field('streams', '单站并发推流路数', 10000) }}
+            <div id="stream-quality">{{ select_field('video_quality', '主要推流画质', 'unknown') }}</div>
+            {{ number_field('meetings', '单站并发视频会议终端', 10000) }}
+            <label class="field"><span>高峰时段</span><input name="peak_window" maxlength="80" placeholder="例如晚间 19:00–22:00"></label>
+            {{ number_field('transfer_gb', '集中上传量（GB）', 100000) }}
+            {{ number_field('upload_window', '需在多少分钟内传完', 10080) }}
+            {{ number_field('observed', '单站实测带宽峰值（Mbps）', 100000) }}
+          </div>
+        </details>
+        <div class="field-grid">
+          {{ market_field('market', '第一目标市场') }}
+          {{ select_field('layout', '落地方式', 'alternatives') }}
+        </div>
+        <details class="question-group" id="market-details">
+          <summary>更多目标市场、海外站点与线路要求</summary>
+          <div class="field-grid">
+            {{ market_field('market_2', '第二目标市场') }}
+            {{ market_field('market_3', '第三目标市场') }}
+            {{ select_field('overseas', '是否有海外站点', 'unknown') }}
+            <label class="field" id="overseas-cities"><span>海外站点城市</span><input name="overseas_cities" maxlength="150" placeholder="例如法兰克福、洛杉矶"></label>
+            {{ select_field('purpose', '接入方式', 'unknown') }}
+            {{ select_field('redundancy', '线路备份要求', 'unknown') }}
+            {{ number_field('latency', '最大可接受往返时延（ms）', 10000) }}
+          </div>
+          <label class="field"><span>目标国家 / 地区 <small>按优先级填写</small></span><input name="target_countries" maxlength="180" placeholder="例如德国 60%、法国 30%、荷兰 10%"></label>
+          <div id="site-distribution">
+            {{ select_field('site_profile', '各国内站点的带宽需求是否相近', 'unknown') }}
+            <label class="field"><span>各国内站点城市及规模</span><input name="extra_sites" maxlength="200" placeholder="例如上海 50 人、苏州 15 人"></label>
+          </div>
+        </details>
+        <fieldset class="region-field">
+          <legend>候选落地国家 / 地区</legend>
+          <p>平台指定落地或要求多地同时开通时，请勾选具体地区。其他情况可按目标市场生成候选。</p>
+          <div class="region-grid">
+          {% for key, label in regions.items() %}<label class="region"><input type="checkbox" name="destinations" value="{{ key }}"><span>{{ label }}</span></label>{% endfor %}
+          </div>
+        </fieldset>
+      </section>
+
+      <section class="form-panel" data-step="2" hidden>
+        <div class="panel-title"><div><h2>明确出口 IP 要求</h2><p>询问平台方或客户技术人员对公网出口地址的要求。</p></div><span class="step-count">第 3 / 4 步</span></div>
+        <fieldset class="ip-grid">
+          <legend class="visually-hidden">出口 IP 要求</legend>
+          {% for key, title, detail in [
+              ('standard','普通出口','客户无固定公网地址或住宅属性要求'),
+              ('static','固定公网 IP','用于系统白名单或固定来源地址'),
+              ('native','原生住宅 IP','平台明确要求当地住宅网络属性'),
+              ('unsure','尚未确认','需要向客户或平台方核对')] %}
+          <label class="ip-option"><input type="radio" name="ip" value="{{ key }}" {% if loop.first %}checked{% endif %} required><span><strong>{{ title }}</strong><small>{{ detail }}</small></span></label>
+          {% endfor %}
+        </fieldset>
+        <div class="field-grid">
+          {{ select_field('fixed', '是否需要固定 IP 或白名单', 'unknown') }}
+          {{ select_field('dedicated', '是否要求独享出口', 'unknown') }}
+        </div>
+        <div class="field-grid" id="ip-count" hidden>
+          {{ select_field('ip_evidence', '住宅 IP 要求的确认依据', 'pending') }}
+          <label class="field"><span>每个候选方案所需住宅 IP 总数</span><input type="number" name="ip_count" min="1" max="1000" inputmode="numeric" value="1"></label>
+        </div>
+        <p class="field-help">如遇平台登录或网络异常，请记录具体表现并向平台核实出口要求。</p>
+      </section>
+
+      <section class="form-panel" data-step="3" hidden>
+        <div class="panel-title"><div><h2>核对数据跨境与本地化</h2><p>按客户或合规负责人的反馈填写，可选择尚未确认。</p></div><span class="step-count">第 4 / 4 步</span></div>
+        {{ select_field('sensitive', '是否承载个人信息、交易或客户数据', required=true) }}
+        <fieldset class="region-field" id="data-type-group" hidden>
+          <legend>主要数据类型 <small>可多选</small></legend><div class="check-grid">
+          {% for key, title in data_types.items() %}<label class="region"><input type="checkbox" name="data_types" value="{{ key }}">{{ title }}</label>{% endfor %}
+          </div>
+        </fieldset>
+        <div id="data-review" hidden>{{ select_field('review', '客户是否已核对适用的数据出境流程', 'unknown') }}</div>
+        {{ select_field('localization', '目标地区的数据本地化要求', required=true) }}
+        <label class="field"><span>合规交接说明</span><textarea name="data_notes" maxlength="160" rows="2" placeholder="如适用地区、核对范围或当前待确认事项。请勿填写真实个人数据。"></textarea></label>
+        {% if not g.user %}<div class="notice subtle">{{ icon('info', 17) }} 生成并保存报价时需要登录客户经理账号。</div>{% endif %}
+      </section>
+
+      <div class="survey-error notice danger" role="alert" hidden></div>
+      <div class="form-actions">
+        <button class="button secondary" id="back-step" type="button" hidden>上一步</button>
+        <button class="text-button example" id="fill-example" type="button">{{ icon('bolt', 16) }} 填写示例</button>
+        <button class="button primary" id="next-step" type="button"><span>下一步：网络需求</span>{{ icon('arrow', 18) }}</button>
+        <button class="button primary" id="submit-survey" type="submit" hidden>生成方案与报价 {{ icon('arrow', 18) }}</button>
+      </div>
+      <noscript><p class="notice danger">请启用 JavaScript 使用分步问卷。</p></noscript>
+    </form>
+  </section>
+
+  <aside class="survey-aside" aria-label="评估说明">
+    <section class="card info-card">
+      <div class="info-heading"><span class="info-icon lavender">{{ icon('form', 21) }}</span><div><h2>评估将为你提供</h2><p>一次需求收集，形成一份方案</p></div></div>
+      <ul class="outputs">
+        <li><span class="output-icon">{{ icon('pin', 19) }}</span><div><strong>落地地区建议</strong><small>按客户业务目标筛选候选线路</small></div></li>
+        <li><span class="output-icon">{{ icon('bolt', 19) }}</span><div><strong>推荐带宽规格</strong><small>结合应用场景与峰值并发估算</small></div></li>
+        <li><span class="output-icon">{{ icon('globe', 19) }}</span><div><strong>出口 IP 与月费</strong><small>拆分线路与住宅 IP 参考费用</small></div></li>
+      </ul>
+    </section>
+    <section class="tips">
+      <div class="tips-title">{{ icon('bulb', 21) }} <h2>填报小贴士</h2></div>
+      <p>优先确认客户的目标市场、有多少人同时使用，以及平台是否要求当地住宅 IP。</p>
+      <a href="{{ url_for('guide') }}">查看业务明白纸 {{ icon('arrow', 15) }}</a>
+    </section>
+  </aside>
+</div>
+{% endblock %}

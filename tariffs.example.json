@@ -1,0 +1,11 @@
+{
+  "bandwidth_multiplier": "1.00",
+  "native_ip_yuan": "10.00",
+  "groups": [
+    {
+      "regions": ["hk"],
+      "base_prices_yuan": [10, 9, 8, 7, 6],
+      "ai_regions": []
+    }
+  ]
+}

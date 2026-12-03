@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% set best = result.options[0] if result.options else none %}
+{% macro brief(label, value) %}{% if value %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endif %}{% endmacro %}
+{% block content %}
+<div class="page-heading"><div><h1>推荐方案与报价</h1><p>{{ form.company or '客户需求评估' }} · {{ cases[form.case][0] }} · {{ form.origin }}接入</p></div><a class="button secondary" href="{{ url_for('history') }}">{{ icon('history',18) }} 报价记录</a></div>
+{% if result.compliance %}
+<section class="notice danger" role="status">
+  <strong>需转合规与售前复核</strong>
+  <ul>{% for reason in result.compliance %}<li>{{ reason }}</li>{% endfor %}</ul>
+  <p>需求已保存，待复核后确认落地、带宽及报价。</p>
+</section>
+{% else %}
+<div class="metrics">
+  <section class="card metric"><span>{{ icon('pin',18) }} {{ '落地方式' if form.layout == 'multi' else '推荐落地' }}</span><strong>{{ '多地组网' if form.layout == 'multi' else best.name if best.total is not none else '待确认' }}</strong><small>{{ '候选中参考月费最低的正式资费方案' if best.total is not none and not best.sample else ('按演示资费估算' if best.total is not none else '请核实下方候选地区及资费') }}</small></section>
+  <section class="card metric"><span>{{ icon('bolt',18) }} 推荐单站带宽</span><strong>{{ result.bandwidth }} <em>Mbps</em></strong><small>共 {{ form.sites }} 个接入点</small></section>
+  <section class="card metric"><span>{{ icon('globe',18) }} 出口 IP</span><strong>{{ result.ip }}</strong><small>{{ (form.ip_count|string + ' 个 / 方案') if form.ip_count else '依据客户填写的要求' }}</small></section>
+</div>
+{% if result.options|selectattr('sample')|list %}<div class="notice subtle">{{ icon('info',18) }} 标记为演示的资费仅用于流程试用，请以运营商确认的产品价格为准。</div>{% endif %}
+<h2 class="section-heading">{{ '需核价的多地节点' if form.layout == 'multi' else '候选落地方案' }}</h2>
+<div class="quote-options">
+{% for option in result.options %}
+<section class="card quote-option">
+  <div class="option-heading"><h3>{{ option.name }}</h3>{% if loop.first and option.total is not none %}<span class="tag">推荐</span>{% endif %}{% if option.sample %}<span class="tag sample">演示资费</span>{% endif %}</div>
+  <p class="option-total">{% if option.total is not none %}¥{{ money(option.total) }} <small>/ 月</small>{% else %}待询价{% endif %}</p>
+  <dl>
+    <div><dt>线路月费</dt><dd>{% if option.line_total is not none %}¥{{ money(option.line_total) }}{% else %}待确认{% endif %}</dd></div>
+    {% if option.line_total is not none %}<div><dt>线路单价</dt><dd>¥{{ money(option.line_rate) }} / Mbps / 月</dd></div>{% endif %}
+    {% if option.band %}<div><dt>带宽计费区间</dt><dd>{{ option.band }}</dd></div>{% endif %}
+    {% if option.ai %}<div><dt>线路包含</dt><dd>AI 域名优化</dd></div>{% endif %}
+    {% if form.ip == 'native' %}<div><dt>原生住宅 IP 月费</dt><dd>{% if option.ip_total is not none %}¥{{ money(option.ip_total) }}{% else %}待确认{% endif %}</dd></div>
+    {% if option.ip_total is not none %}<div><dt>住宅 IP 单价</dt><dd>¥{{ money(option.native_rate) }} / 个 / 月</dd></div>{% endif %}{% endif %}
+  </dl>
+  {% if option.issues %}<ul class="quote-issues">{% for issue in option.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+</section>
+{% endfor %}
+</div>
+<section class="card article quote-note">
+  <h2>估算依据</h2>
+  {% if result.workload is defined %}
+  <p>活动并发测算与实测峰值取较高值（{{ result.workload }} Mbps），预留 25% 后与客户的最低带宽比较，得出 {{ result.required }} Mbps 的估算需求。最低自动报价规格为 5 Mbps。100 Mbps 及以上按项目核价。</p>
+  {% else %}
+  <p>按归档时记录的并发量、场景和最低带宽测算，估算需 {{ result.required }} Mbps。历史报价保留提交时的资费口径。</p>
+  {% endif %}
+  <p>价格为人民币。接入资源、线路质量、税费及实际开通费用由运营商确认。</p>
+</section>
+{% endif %}
+{% if result.followups %}
+<section class="card article quote-note">
+  <h2>下一步需核对</h2>
+  <ul class="quote-issues">{% for item in result.followups %}<li>{{ item }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="card article quote-note">
+  <h2>客户需求摘要</h2>
+  <dl class="brief-grid">
+    {{ brief('主要场景', cases[form.case][0]) }}
+    {% if form.additional %}<div><dt>附加场景</dt><dd>{% for key in form.additional %}{{ '、' if not loop.first }}{{ cases[key][0] }}{% endfor %}</dd></div>{% endif %}
+    {{ brief('业务平台、系统或访问目标', form.platforms) }}
+    {{ brief('现用线路与出口', form.current_network) }}
+    {% if form.symptoms %}<div><dt>现网问题</dt><dd>{% for key in form.symptoms %}{{ '、' if not loop.first }}{{ symptoms[key] }}{% endfor %}</dd></div>{% endif %}
+    {{ brief('预计开通及预算', form.delivery) }}
+    {{ brief('国内接入点', form.origin ~ ' · ' ~ form.sites ~ ' 个') }}
+    {{ brief('其他接入点', form.extra_sites) }}
+    {% if form.site_profile and form.sites > 1 %}{{ brief('站点规模', answers.site_profile.get(form.site_profile)) }}{% endif %}
+    {{ brief('峰值并发', form.concurrent ~ (' 路推流' if form.streams is not defined and form.case == 'live' else ' 人')) }}
+    {{ brief('客户最低带宽', form.baseline ~ ' Mbps' if form.baseline else '') }}
+    {{ brief('实测带宽峰值', form.observed ~ ' Mbps' if form.observed else '') }}
+    {{ brief('并发推流', form.streams ~ ' 路 · ' ~ answers.video_quality.get(form.video_quality) if form.streams else '') }}
+    {{ brief('并发会议终端', form.meetings ~ ' 个' if form.meetings else '') }}
+    {{ brief('集中上传', form.transfer_gb ~ ' GB' ~ (' / ' ~ form.upload_window ~ ' 分钟' if form.upload_window else ' · 时限待确认') if form.transfer_gb else '') }}
+    {{ brief('高峰时段', form.peak_window) }}
+    {% if form.markets %}<div><dt>目标市场（按优先级）</dt><dd>{% for key in form.markets %}{{ '、' if not loop.first }}{{ markets[key][0] }}{% endfor %}</dd></div>{% endif %}
+    {{ brief('目标国家 / 地区', form.target_countries) }}
+    {% if form.explicit_destinations %}<div><dt>客户指定落地</dt><dd>{% for key in form.destinations %}{{ '、' if not loop.first }}{{ regions.get(key, key) }}{% endfor %}</dd></div>{% endif %}
+    {% if form.overseas %}{{ brief('海外站点', answers.overseas.get(form.overseas) ~ (' · ' ~ form.overseas_cities if form.overseas_cities else '')) }}{% endif %}
+    {% for key, title in [('layout','落地方式'), ('purpose','接入方式'), ('redundancy','备用线路'), ('fixed','地址固定性'), ('dedicated','出口独享'), ('ip_evidence','住宅 IP 确认依据'), ('sensitive','承载数据'), ('review','数据出境流程'), ('localization','数据本地化')] %}
+      {% if form[key] %}{{ brief(title, answers[key].get(form[key])) }}{% endif %}
+    {% endfor %}
+    {% if form.data_types %}<div><dt>数据范围</dt><dd>{% for key in form.data_types %}{{ '、' if not loop.first }}{{ data_types[key] }}{% endfor %}</dd></div>{% endif %}
+    {{ brief('最大往返时延', form.latency ~ ' ms' if form.latency else '') }}
+    {{ brief('出口 IP 选择', result.ip ~ (' · ' ~ form.ip_count ~ ' 个 / 方案' if form.ip_count else '')) }}
+    {{ brief('合规交接说明', form.data_notes) }}
+    {{ brief('补充说明', form.notes) }}
+  </dl>
+</section>
+{% endblock %}
