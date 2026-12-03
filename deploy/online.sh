@@ -54,8 +54,12 @@ config_dir=$(inspect '{{range .Mounts}}{{if and (eq .Destination "/config") (eq 
 cert_dir="$config_dir/sdwan-letsencrypt"
 acme_dir="$config_dir/sdwan-acme"
 certbot() {
+  local image=certbot/certbot:v4.0.0
+  if docker image inspect sdwan-certbot:bundle >/dev/null 2>&1; then
+    image=sdwan-certbot:bundle
+  fi
   docker run --rm -v "$cert_dir:/etc/letsencrypt" -v "$acme_dir:/var/www/certbot" \
-    certbot/certbot "$@"
+    "$image" "$@"
 }
 
 case "$action" in
@@ -96,10 +100,47 @@ flock -n 9 || fail "已有部署正在运行。"
 if [[ ! -e "$state_dir/runtime.env" ]]; then
   (umask 077; key=$(openssl rand -hex 32); printf 'SECRET_KEY=%s\n' "$key" > "$state_dir/runtime.env")
 fi
-cat > "$override" <<'YAML'
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+
+prepare_images() {
+  local revision archive asset url
+  revision=$(git -C "$source_dir" rev-parse HEAD) || fail "请从 GitHub 克隆最新版代码。"
+  image="sdwan-survey-offline:$revision"
+  if docker image inspect "$image" sdwan-certbot:bundle >/dev/null 2>&1; then return; fi
+  archive=${SDWAN_IMAGE_ARCHIVE:-}
+  if [[ -z "$archive" ]]; then
+    case "$(uname -m)" in
+      x86_64) asset=sdwan-images-linux-amd64.tar.gz ;;
+      aarch64|arm64) asset=sdwan-images-linux-arm64.tar.gz ;;
+      *) fail "当前架构暂无预构建镜像，可显式设置 SDWAN_BUILD_LOCAL=1 使用本机构建。" ;;
+    esac
+    url="https://github.com/vmlive/sd-wan-survey/releases/download/images-$revision"
+    printf '从 GitHub 下载预构建镜像：%s\n' "$asset"
+    curl -fLSs --retry 2 --connect-timeout 15 -o "$scratch/$asset.sha256" "$url/$asset.sha256" ||
+      fail "预构建镜像下载失败。请确认该提交的 GitHub Release 已发布，或用 SDWAN_IMAGE_ARCHIVE 指定本地镜像包。"
+    curl -fLSs --retry 2 --connect-timeout 15 -o "$scratch/$asset" "$url/$asset"
+    (cd "$scratch" && sha256sum -c "$asset.sha256")
+    archive="$scratch/$asset"
+  fi
+  [[ -r "$archive" ]] || fail "无法读取镜像包：$archive"
+  docker image load -i "$archive"
+  docker image inspect "$image" sdwan-certbot:bundle >/dev/null ||
+    fail "该镜像包与当前 Git 提交不匹配，请使用同一版本的镜像包和代码。"
+}
+
+if [[ "${SDWAN_BUILD_LOCAL:-0}" == 1 ]]; then
+  image_config='build: "${SDWAN_SOURCE_DIR:?请通过 deploy/online.sh 运行}"'
+  up_flags=(--build)
+else
+  prepare_images
+  image_config="image: $image"
+  up_flags=(--no-build --pull never)
+fi
+cat > "$override" <<YAML
 services:
   survey:
-    build: "${SDWAN_SOURCE_DIR:?请通过 deploy/online.sh 运行}"
+    $image_config
     env_file:
       - .sdwan/runtime.env
     environment:
@@ -128,13 +169,11 @@ else
 fi
 
 compose config --quiet
-compose up -d --build --wait --wait-timeout 90 survey
+compose up -d "${up_flags[@]}" --wait --wait-timeout 90 survey
 docker exec "$nginx" curl --noproxy survey -fsS --max-time 5 http://survey:3000/health
 printf '\n'
 
 mkdir -p "$cert_dir" "$acme_dir/.well-known/acme-challenge"
-scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
 write_site() {
   local config=$1
   if [[ -f "$site" ]]; then cp -p "$site" "$scratch/previous"; fi
