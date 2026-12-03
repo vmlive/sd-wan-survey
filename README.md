@@ -2,6 +2,32 @@
 
 面向运营商客户经理的中文需求问卷。客户经理注册后可生成地区、带宽、出口 IP 建议和人民币月费，并查阅本人历史报价。管理员可在 **资费管理** 页面录入和启停各地区资费。访客可阅读业务明白纸和填写问卷，生成报价时需要登录。
 
+## 在线部署到现有 Nginx Compose 项目
+
+适用于已运行的 LinuxServer.io Nginx 容器，Nginx 使用 Compose 的默认网络，宿主机目录绑定到容器的 `/config`，并已开放 80、443。先将新域名解析到服务器。以下命令从现有 Nginx 的 Compose 目录运行。
+
+```bash
+git clone https://github.com/vmlive/sd-wan-survey.git
+bash sd-wan-survey/deploy/online.sh install survey.example.com admin@example.com
+bash sd-wan-survey/deploy/online.sh admin
+```
+
+脚本读取运行中的 Nginx 所属项目，生成独立的 Compose 配置启动 `survey`，使用项目默认网络，并为新域名创建站点、申请 Let's Encrypt 证书和验证 HTTPS。默认容器名为 `nginx`，其他名称可通过 `SDWAN_NGINX_CONTAINER` 指定。曾手动向原 Compose 添加 `survey` 或为该域名写过 Nginx 配置时，请沿用原部署方式，避免重复服务或域名。使用此脚本管理应用的 Compose 配置时，在更新 Nginx 项目时避免用 `--remove-orphans` 删除部署脚本启动的服务。
+
+如持有正式资费，在同一目录运行：
+
+```bash
+bash sd-wan-survey/deploy/online.sh import-tariffs /安全目录/tariffs.local.json
+```
+
+首次验证续期：
+
+```bash
+bash sd-wan-survey/deploy/online.sh renew --dry-run
+```
+
+在现有项目目录定时运行同一命令，去掉 `--dry-run`。例如在系统 crontab 中设置 `17 3 * * * root cd /path/to/nginx-project && /bin/bash sd-wan-survey/deploy/online.sh renew`。证书由 Nginx 现有 `/config` 挂载保存，应用密钥在项目的 `.sdwan/runtime.env`，SQLite 数据在 `survey-data` 卷。升级时执行 `git -C sd-wan-survey pull --ff-only`，再执行同一条 `install` 命令。
+
 ## 在云主机上部署
 
 需要 Docker Engine、Docker Compose 插件，以及启用 HTTPS 的域名和 Nginx。把本目录上传到服务器后，在项目目录执行以下命令。服务端口只映射到服务器的回环地址，由 Nginx 对外提供 HTTPS。
