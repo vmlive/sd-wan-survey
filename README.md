@@ -2,6 +2,19 @@
 
 面向运营商客户经理的中文需求问卷。客户经理注册后可生成地区、带宽、出口 IP 建议和人民币月费，并查阅本人历史报价。管理员可在 **资费管理** 页面录入和启停各地区资费。访客可阅读业务明白纸和填写问卷，生成报价时需要登录。
 
+## 用 Docker Hub 更新现有部署
+
+发布者在 Docker Hub 创建 `sd-wan-survey` 仓库。在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 添加变量 `DOCKERHUB_USERNAME` 和秘密 `DOCKERHUB_TOKEN`。令牌需要目标仓库的读、写权限。然后在 **Actions → Publish to Docker Hub** 从 `main` 手动运行发布。流程把 amd64 和 arm64 镜像发布到 Docker Hub，可以拉取 `:latest` 或完整提交 SHA 标签。应用镜像包含运行应用所需的 Python 代码。需要保留源码可见性时，Docker Hub 仓库也应设为私有。
+
+在应用服务器保留现有 Nginx 和 `.sdwan/` 配置，将 `deploy/dockerhub.sh` 复制到原 Nginx Compose 项目目录。私有 Docker Hub 镜像先在服务器登录一次，公开镜像可跳过登录。
+
+```bash
+docker login
+bash dockerhub.sh docker.io/你的DockerHub用户名/sd-wan-survey:latest
+```
+
+更新脚本先拉取镜像，再更新现有 `survey` 服务并执行健康检查。沿用现有的登录密钥、SQLite 数据卷、域名、证书和续期命令。镜像和发布流程不包含 `tariffs.local.json`。后续更新运行同一条 `dockerhub.sh` 命令。
+
 ## 在线部署到现有 Nginx Compose 项目
 
 适用于已运行的 LinuxServer.io Nginx 容器，Nginx 使用 Compose 的默认网络，宿主机目录绑定到容器的 `/config`，并已开放 80、443。先将新域名解析到服务器。以下命令从现有 Nginx 的 Compose 目录运行。已有仓库时，使用 `git -C sd-wan-survey pull --ff-only` 更新。若同名目录是解压的部署包，可以将 Git 仓库克隆到其他目录，保留原文件。
